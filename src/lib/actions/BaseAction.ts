@@ -91,8 +91,12 @@ export class BaseAction extends ConfigFileManager {
 
       return wallet.privateKey;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const isPasswordError = /password|decrypt/i.test(message);
+      const isPasswordError =
+        typeof error === "object" &&
+        error !== null &&
+        (error as any).code === "INVALID_ARGUMENT" &&
+        (error as any).argument === "password" &&
+        (error as any).shortMessage === "incorrect password";
       if (!isPasswordError) {
         throw error;
       }
@@ -145,6 +149,13 @@ export class BaseAction extends ConfigFileManager {
     return BaseAction.DEFAULT_ACCOUNT_NAME;
   }
 
+  private ensureKeystoreCreated(keystorePath: string, accountName: string): void {
+    if (!existsSync(keystorePath)) {
+      this.failSpinner(`Failed to create keystore file for account '${accountName}'.`, undefined, false);
+      throw new Error(`Failed to create keystore file for account '${accountName}'.`);
+    }
+  }
+
   private async getAccount(readOnly: boolean = false): Promise<Account | Address> {
     const accountName = this.resolveAccountName();
     const keystorePath = this.getKeystorePath(accountName);
@@ -155,10 +166,7 @@ export class BaseAction extends ConfigFileManager {
     if (!existsSync(keystorePath)) {
       await this.confirmPrompt(`Account '${accountName}' not found. Would you like to create it?`);
       decryptedPrivateKey = await this.createKeypairByName(accountName, false);
-      if (!existsSync(keystorePath)) {
-        this.failSpinner(`Failed to create keystore file for account '${accountName}'.`, undefined, false);
-        throw new Error(`Failed to create keystore file for account '${accountName}'.`);
-      }
+      this.ensureKeystoreCreated(keystorePath, accountName);
     }
 
     keystoreJson = readFileSync(keystorePath, "utf-8");
@@ -168,6 +176,7 @@ export class BaseAction extends ConfigFileManager {
       this.failSpinner("Invalid keystore format. Expected encrypted keystore file.", undefined, false);
       await this.confirmPrompt(`Would you like to recreate account '${accountName}'?`);
       decryptedPrivateKey = await this.createKeypairByName(accountName, true);
+      this.ensureKeystoreCreated(keystorePath, accountName);
       keystoreJson = readFileSync(keystorePath, "utf-8");
       keystoreData = JSON.parse(keystoreJson);
     }

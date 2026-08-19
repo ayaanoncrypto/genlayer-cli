@@ -367,7 +367,7 @@ describe("BaseAction", () => {
 
   test("should retry on wrong password and succeed on second attempt", async () => {
     vi.mocked(ethers.Wallet.fromEncryptedJson)
-      .mockRejectedValueOnce(new Error("Incorrect password"))
+      .mockRejectedValueOnce({code: "INVALID_ARGUMENT", argument: "password", shortMessage: "incorrect password"})
       .mockResolvedValueOnce(mockWallet as any);
 
     vi.mocked(inquirer.prompt)
@@ -384,7 +384,11 @@ describe("BaseAction", () => {
   });
 
   test("should exit after 3 failed password attempts", async () => {
-    vi.mocked(ethers.Wallet.fromEncryptedJson).mockRejectedValue(new Error("Incorrect password"));
+    vi.mocked(ethers.Wallet.fromEncryptedJson).mockRejectedValue({
+      code: "INVALID_ARGUMENT",
+      argument: "password",
+      shortMessage: "incorrect password",
+    });
     vi.mocked(inquirer.prompt).mockResolvedValue({password: "wrong-password"});
 
     await expect(baseAction["decryptKeystore"](JSON.stringify(mockKeystoreData))).rejects.toThrow("process exited");
@@ -392,6 +396,14 @@ describe("BaseAction", () => {
     expect(inquirer.prompt).toHaveBeenCalledTimes(3);
     expect(mockSpinner.fail).toHaveBeenCalledWith(chalk.red("Maximum password attempts exceeded (3/3)."));
     expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  test("should propagate malformed keystore errors without retrying", async () => {
+    vi.mocked(ethers.Wallet.fromEncryptedJson).mockRejectedValue(new SyntaxError("Unexpected token"));
+    vi.mocked(inquirer.prompt).mockResolvedValue({password: "correct-password"});
+
+    await expect(baseAction["decryptKeystore"]("malformed-json")).rejects.toThrow("Unexpected token");
+    expect(inquirer.prompt).toHaveBeenCalledTimes(1);
   });
 
   test("should create new keypair successfully", async () => {
