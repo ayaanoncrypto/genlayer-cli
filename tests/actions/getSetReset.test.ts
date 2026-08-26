@@ -73,6 +73,7 @@ describe("ConfigActions", () => {
 
     expect(configActions["getConfig"]).toHaveBeenCalled();
     expect(configActions["startSpinner"]).toHaveBeenCalledWith("Resetting configuration: defaultNetwork");
+    expect(mockConfig).toEqual({ defaultNetwork: "testnet" });
     expect(configActions["writeConfig"]).toHaveBeenCalledWith("defaultNetwork", undefined);
     expect(configActions["succeedSpinner"]).toHaveBeenCalledWith("Configuration successfully reset");
   });

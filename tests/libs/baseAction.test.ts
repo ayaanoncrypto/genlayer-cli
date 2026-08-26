@@ -305,7 +305,7 @@ describe("BaseAction", () => {
   });
 
   test("should create new keypair when keystore file does not exist", async () => {
-    vi.mocked(existsSync).mockReturnValue(false);
+    vi.mocked(existsSync).mockReturnValueOnce(false).mockReturnValueOnce(false).mockReturnValue(true);
     vi.mocked(inquirer.prompt)
       .mockResolvedValueOnce({confirmAction: true}) // confirm create new
       .mockResolvedValueOnce({password: "new-password"}) // encrypt password
@@ -317,6 +317,23 @@ describe("BaseAction", () => {
     expect(inquirer.prompt).toHaveBeenCalledWith(expect.arrayContaining([
       expect.objectContaining({message: chalk.yellow("Account 'default' not found. Would you like to create it?")})
     ]));
+  });
+
+  test("should fail cleanly when account creation does not create a keystore", async () => {
+    vi.mocked(existsSync).mockReturnValue(false);
+    vi.mocked(inquirer.prompt).mockResolvedValue({confirmAction: true});
+    vi.spyOn(baseAction as any, "createKeypairByName").mockResolvedValue(undefined);
+
+    const account = await baseAction["getAccount"](false);
+
+    expect(account).toBeUndefined();
+    expect(mockSpinner.fail).toHaveBeenCalledWith(
+      chalk.red("Failed to create keystore file for account 'default'"),
+    );
+    expect(readFileSync).not.toHaveBeenCalledWith(
+      "/mocked/home/.genlayer/keystores/default.json",
+      "utf-8",
+    );
   });
 
   test("should fail when keystore format is invalid and user declines", async () => {
